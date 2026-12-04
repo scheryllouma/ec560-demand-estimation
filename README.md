@@ -1,23 +1,74 @@
-# EC 560 Project, Checkpoint 1: Demand-estimation input data (US airlines)
+# EC 560 Final Project: Airline demand estimation and a Spirit-Frontier merger counterfactual
 
-Builds a pyBLP-ready product-market dataset from BTS DB1B Market data, 2019 Q1-Q4.
+Scheryll Ouma, University of Oregon. Data: BTS DB1B Market, 2019 Q1-Q4.
+Estimates a random-coefficients logit demand model with pyBLP, recovers marginal costs, and simulates the Spirit (NK) - Frontier (F9) merger.
+The report (PDF) explains the choices; this file explains how to reproduce every number in it.
 
-## Reproduce
-    python -m venv .venv && source .venv/Scripts/activate
+## Setup (Windows PowerShell shown; use `source .venv/bin/activate` on Mac/Linux)
+
+    python -m venv .venv
+    .venv\Scripts\activate
     python -m pip install -r requirements.txt
+
+All commands below are run from the project folder (the one containing `code/`).
+
+## Step A: build the product-market data (scripts 00-05)
+
     bash run_all.sh 2>&1 | tee logs/run_log.txt
 
-Raw files (about 100 MB each) are downloaded by run_all.sh from BTS TranStats
-into data/raw/ and are not stored in this repo (size limits).
+This downloads the four raw DB1B files (about 100 MB each) from BTS TranStats into `data/raw/` (they are not stored in the repo because of size) and runs:
 
-## Pipeline
-- code/00_check_quarters.py: checks each raw file (quarter, columns).
-- code/02_clean.py: sample filters and product-level aggregation (output/filter_counts.csv).
-- code/03_build_pyblp_input.py: market size, shares, sensitivity table.
-- code/04_logit_check.py, 04b_within_check.py: sanity regressions (not the final model).
-- code/05_characteristics_instruments.py: characteristics and BLP instruments.
+- `code/00_check_quarters.py`: checks each raw file (quarter, columns).
+- `code/02_clean.py`: sample filters and product-level aggregation (`output/filter_counts.csv`).
+- `code/03_build_pyblp_input.py`: first market size, shares, sensitivity table.
+- `code/04_logit_check.py`, `code/04b_within_check.py`: sanity regressions (not the final model).
+- `code/05_characteristics_instruments.py`: characteristics and first BLP instruments.
+
+Without bash (plain PowerShell), run the same `python -u code/0X_....py` lines in the order above after downloading the raw files by hand.
+
+## Step B: market size, instruments, estimation, merger (scripts 06-10)
+
+Needs the small input files in `data/outside/`: `airports.csv` (OurAirports), `cbsa_pop.csv` (Census CBSA population 2019), `fuel_cost.csv` (national quarterly jet fuel price, built from `fred_jetfuel.csv`), `manual_crosswalk.csv` (my manual airport-to-metro fixes). `airports.csv` is 12 MB and is included in the replication zip but not on GitHub.
+
+    python code/06_market_size.py                                  # market size from metro population -> data/clean/products_2019_ms.csv
+    python code/07_instruments_firststage.py --route-fe            # cost and BLP instruments, quasi first stage -> data/clean/pyblp_input_cp2.csv
+    python code/07_instruments_firststage.py --market-fe           # first stage with market (route x quarter) fixed effects
+    python code/08b_sign_diagnostic.py                             # optional: price-coefficient sign under different fixed effects
+    python code/08_estimate_pyblp.py --n-routes 3000 --seed 0      # logit and random-coefficients estimates, elasticities, costs
+    python code/09_merger.py --model rc                            # main NK-F9 merger (random coefficients)
+    python code/09_merger.py --model logit                         # same merger under plain logit
+    python code/09_merger.py --model rc --efficiency 0.05          # with 5% marginal-cost savings
+    python code/10_exit.py --model rc --n-products 40              # merger plus exit of low-markup products
+
+Run the `--market-fe` line after the `--route-fe` line. It does not overwrite the estimation input.
+
+## Step C: robustness runs used in the report
+
+    python code/08_estimate_pyblp.py --n-routes 3000 --seed 0 --control-distance     # adds distance controls (suffix _distctrl)
+    python code/08_estimate_pyblp.py --n-routes 3000 --seed 0 --fee-scenario ulcc    # per-passenger fees added for NK and F9 (suffix _fee_ulcc)
+    python code/08_estimate_pyblp.py --n-routes 3000 --seed 0 --fee-scenario all     # fees for NK, F9, UA, AA (suffix _fee_all)
+    python code/09_merger.py --model rc --suffix _fee_ulcc                           # merger under the fee scenario
+    python code/09_merger.py --model rc --suffix _fee_all
+    python code/09_merger.py --model rc --acquirer B6 --target NK                    # other mergers
+    python code/09_merger.py --model rc --acquirer AA --target DL
+
+## Optional checks
+
+    python code/11_instrument_variation.py     # how much each instrument varies after absorbing fixed effects -> output/instrument_variation.csv
+    python code/12_merger_minimal.py           # short merger simulation with sanity checks (should match 09 for NK-F9)
 
 ## Outputs
-- data/clean/pyblp_input_2019_full.csv: final dataset for pyBLP.
-- output/: filter counts, market-size sensitivity, summary statistics.
-- logs/run_log.txt: log of the most recent complete run.
+
+- `output/pyblp_logit*.txt`, `output/pyblp_rc*.txt`: estimates for each specification.
+- `output/first_stage*.csv`: quasi first-stage statistics.
+- `output/market_level_elasticity_*.csv`, `output/elasticities_summary_*.csv`: elasticities.
+- `output/product_elasticities_costs*.csv`: product elasticities and implied marginal costs.
+- `output/merger_summary*.csv`, `output/merger_by_product*.csv`, `output/merger_exit_rc.csv`: merger results.
+- `output/market_size_*.csv`, `output/filter_counts.csv`: data construction.
+- `logs/run_log.txt`: log of a complete run of Step A.
+
+Large intermediate files (`data/raw/`, `data/clean/`, `*.pickle`) are not committed; they are regenerated by the steps above.
+
+## AI use
+
+Claude (Anthropic) helped write and debug the scripts and the report text. See the AI disclosure in the report and the attached conversation export.
