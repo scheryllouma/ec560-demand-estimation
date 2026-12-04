@@ -20,6 +20,7 @@ import statsmodels.api as sm
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--route-fe", action="store_true", help="also absorb route fixed effects (stricter)")
+ap.add_argument("--market-fe", action="store_true", help="absorb market (route x quarter) fixed effects: tests the instructor's 'finer fixed effects' point")
 args = ap.parse_args()
 
 LCC = {"WN", "B6", "NK", "F9", "G4", "SY"}
@@ -84,6 +85,9 @@ d["prices_hundreds"] = d["prices_usd"] / 100
 # ---------- quasi first stage ----------
 controls = ["nonstop", "distance_k", "distance_k2", "presence"]
 fe_cols = ["firm_ids", "quarter"] + (["route"] if args.route_fe else [])
+if args.market_fe:      # market = route x quarter, so distance terms are absorbed too
+    controls = ["nonstop", "presence"]
+    fe_cols = ["firm_ids", "market_ids"]
 print("\nQuasi first stage: price on instruments | controls", controls, "| FE", fe_cols, "| clustered by route")
 
 def first_stage(z_cols, label):
@@ -91,6 +95,22 @@ def first_stage(z_cols, label):
     ids = np.column_stack([pd.factorize(d[c])[0] for c in fe_cols])
     M = pyhdfe.create(ids, drop_singletons=False).residualize(d[cols].to_numpy(float))
     y, X, Z = M[:, [0]], M[:, 1:1 + len(controls)], M[:, 1 + len(controls):]
+    if args.market_fe:   # keep only instruments with independent variation left inside a market
+        from scipy.linalg import qr
+        g_ = d[z_cols].groupby(d["market_ids"])
+        within = (g_.transform("max") - g_.transform("min")).to_numpy(float).max(0)   # range inside a market, raw data
+        alive = np.where(within > 1e-9)[0]
+        Zt = Z[:, alive] - X @ np.linalg.lstsq(X, Z[:, alive], rcond=None)[0]
+        if len(alive):
+            _, R_, piv = qr(Zt, mode="economic", pivoting=True)
+            rk = int((np.abs(np.diag(R_)) > 1e-8 * np.abs(R_[0, 0])).sum())
+            alive = alive[np.sort(piv[:rk])]
+        dropped = [c for k, c in enumerate(z_cols) if k not in set(alive)]
+        print(f"  [{label}] instruments with no independent variation within a market (dropped): {dropped}")
+        z_cols = [z_cols[k] for k in alive]; Z = Z[:, alive]
+        if not z_cols:
+            return [], {"set": label, "n_instruments": 0, "partial_F": float("nan"), "p_value": float("nan"),
+                        "partial_R2": float("nan"), "n_obs": len(d)}
     full = sm.OLS(y, np.column_stack([X, Z])).fit(cov_type="cluster", cov_kwds={"groups": d["clustering_ids"].values})
     base = sm.OLS(y, X).fit()
     q = len(z_cols)
@@ -114,8 +134,11 @@ coef = pd.DataFrame(rows)
 summ = pd.DataFrame(sums)
 print("\nJoint relevance of excluded instruments:\n", summ.round(4).to_string(index=False))
 print("\nCoefficients (price in $100 units):\n", coef.round(4).to_string(index=False))
-coef.to_csv("output/first_stage_coefficients.csv", index=False)
-summ.to_csv("output/first_stage.csv", index=False)
+sfx = "_marketfe" if args.market_fe else ""
+coef.to_csv(f"output/first_stage_coefficients{sfx}.csv", index=False)
+summ.to_csv(f"output/first_stage{sfx}.csv", index=False)
+if args.market_fe:
+    raise SystemExit("Market-FE first stage written to output/first_stage_marketfe.csv (main data files NOT overwritten).")
 
 keep = ["market_ids", "route", "quarter", "firm_ids", "product_ids", "shares", "prices_usd", "prices_hundreds",
         "nonstop", "distance_k", "distance_k2", "lcc", "presence", "market_size", "quantity",

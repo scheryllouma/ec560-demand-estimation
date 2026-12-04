@@ -1,0 +1,23 @@
+Problem Results Summary:
+=============================================================
+GMM   Objective  Clipped  Weighting Matrix  Covariance Matrix
+Step    Value    Shares   Condition Number  Condition Number 
+----  ---------  -------  ----------------  -----------------
+ 2    +6.00E+02     0        +1.90E+05          +2.66E+02    
+=============================================================
+
+Cumulative Statistics:
+========================
+Computation   Objective 
+   Time      Evaluations
+-----------  -----------
+ 00:00:00         2     
+========================
+
+Beta Estimates (Robust SEs Adjusted for 3000 Clusters in Parentheses):
+===============================================================
+  prices       nonstop     presence    distance_k   distance_k2
+-----------  -----------  -----------  -----------  -----------
+ -1.15E+00    +7.45E-01    +3.75E+00    -1.62E+00    +1.53E-01 
+(+1.80E-01)  (+6.86E-02)  (+1.47E-01)  (+2.04E-01)  (+4.57E-02)
+===============================================================

@@ -1,0 +1,37 @@
+Problem Results Summary:
+==============================================================================================================
+GMM   Objective    Projected    Reduced Hessian  Reduced Hessian  Clipped  Weighting Matrix  Covariance Matrix
+Step    Value    Gradient Norm  Min Eigenvalue   Max Eigenvalue   Shares   Condition Number  Condition Number 
+----  ---------  -------------  ---------------  ---------------  -------  ----------------  -----------------
+ 1    +7.07E+02    +7.00E-05       +0.00E+00        +2.50E+02        0        +1.11E+03          +5.50E+19    
+==============================================================================================================
+
+Cumulative Statistics:
+===========================================================================
+Computation  Optimizer  Optimization   Objective   Fixed Point  Contraction
+   Time      Converged   Iterations   Evaluations  Iterations   Evaluations
+-----------  ---------  ------------  -----------  -----------  -----------
+ 00:13:07       Yes          10           13         657400       2030745  
+===========================================================================
+
+Nonlinear Coefficient Estimates (Robust SEs Adjusted for 3000 Clusters in Parentheses):
+==============================================
+Sigma:        1         prices       nonstop  
+-------  -----------  -----------  -----------
+   1      +3.08E+00                           
+         (+7.48E-01)                          
+                                              
+prices    +0.00E+00    +1.44E+00              
+                      (+6.28E-01)             
+                                              
+nonstop   +0.00E+00    +0.00E+00    +0.00E+00 
+                                   (+6.65E-15)
+==============================================
+
+Beta Estimates (Robust SEs Adjusted for 3000 Clusters in Parentheses):
+=====================================
+  prices       nonstop     presence  
+-----------  -----------  -----------
+ -4.67E+00    +5.74E-01    +5.40E+00 
+(+1.25E+00)  (+8.75E-02)  (+2.30E-01)
+=====================================

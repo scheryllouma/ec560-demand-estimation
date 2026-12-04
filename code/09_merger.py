@@ -16,11 +16,13 @@ import pyblp
 ap = argparse.ArgumentParser()
 ap.add_argument("--acquirer", default="NK")
 ap.add_argument("--target", default="F9")
+ap.add_argument("--model", default="rc", choices=["rc", "logit"], help="demand model used for the counterfactual")
+ap.add_argument("--suffix", default="", help="results file suffix, e.g. _fee_ulcc or _distctrl")
 ap.add_argument("--efficiency", type=float, default=0.0, help="cut in marginal cost of the merged firm's products, e.g. 0.05")
 args = ap.parse_args()
 pyblp.options.verbose = False
 
-res = pyblp.read_pickle("output/results_rc.pickle")
+res = pyblp.read_pickle(f"output/results_{args.model}{args.suffix}.pickle")
 pr = res.problem.products
 market = np.asarray(pr.market_ids).flatten().astype(str)
 firm = np.asarray(pr.firm_ids).flatten().astype(str)
@@ -61,7 +63,7 @@ for t in overlap:
     for j, i in enumerate(idx):
         rows.append({"market": t, "firm": firm[i], "nonstop": nonstop[i], "price_old": price[i] * 100,
                      "price_new": float(p_new[j]) * 100, "qty_old": share[i] * ms, "qty_new": float(s_new[j]) * ms,
-                     "dCS_market_usd": float(np.squeeze(cs_new) - np.squeeze(cs_old)) * ms * 100})
+                     "dCS_per_consumer_usd": float(np.squeeze(cs_new) - np.squeeze(cs_old)) * 100})
 out = pd.DataFrame(rows)
 if out.empty:
     raise SystemExit("Every market failed to solve. Tell me the error from a single market and we will debug.")
@@ -80,14 +82,15 @@ for label, g in [("all overlap markets", out), ("overlap markets with both nonst
                      "qty_weighted_pct_price_change": wavg(h),
                      "p10": h["pct_price_change"].quantile(.1), "p90": h["pct_price_change"].quantile(.9)})
 summ = pd.DataFrame(summ)
-cs = out.drop_duplicates("market")["dCS_market_usd"]
+cs = out.drop_duplicates("market")["dCS_per_consumer_usd"]
 print("\nPrice effects of the merger (fractions: 0.07 = 7%):\n", (summ.set_index(["sample", "group"]) * 1).round(4).to_string())
-print(f"\nConsumer surplus change in overlap markets (approx. dollars per quarter): total {cs.sum():,.0f}, "
-      f"mean per market {cs.mean():,.0f}")
+avg_fare = (out["price_old"] * out["qty_old"]).sum() / out["qty_old"].sum()
+print(f"\nConsumer surplus change PER AVERAGE CONSUMER in overlap markets (dollars; unweighted mean over markets): "
+      f"{cs.mean():.3f}  (median {cs.median():.3f}); average fare paid ${avg_fare:,.0f}")
 tot_old = (out["price_old"] * out["qty_old"]).sum(); tot_new = (out["price_new"] * out["qty_new"]).sum()
 print(f"Passenger spending in overlap markets: {tot_new / tot_old - 1:+.2%}; quantity: "
       f"{out['qty_new'].sum() / out['qty_old'].sum() - 1:+.2%}")
-tag = f"_eff{int(args.efficiency * 100)}" if args.efficiency else ""
+tag = ("" if (args.acquirer, args.target) == ("NK", "F9") else f"_{args.acquirer}_{args.target}") + ("" if args.model == "rc" else "_logit") + args.suffix + (f"_eff{int(args.efficiency * 100)}" if args.efficiency else "")
 summ.to_csv(f"output/merger_summary{tag}.csv", index=False)
 out.to_csv(f"output/merger_by_product{tag}.csv", index=False)
 
